@@ -111,7 +111,9 @@ class _ConversationScreenState extends State<ConversationScreen> with SingleTick
     if (widget.justFinished) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Summary ready')));
+        final c = AppScope.of(context).conversation(widget.conversationId);
+        final message = c == null || c.isReady ? 'Summary ready' : 'Transcript ready · the summary needs a retry';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       });
     }
   }
