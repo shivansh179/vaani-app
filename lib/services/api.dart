@@ -4,9 +4,12 @@ import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
-/// Server address. The Android emulator reaches this Mac at 10.0.2.2.
+/// Server address. The Android emulator reaches this Mac at 10.0.2.2; the iOS simulator at 127.0.0.1.
 /// For a real phone or the hosted server: `flutter run --dart-define=VAANI_API=https://...`
-const apiBaseUrl = String.fromEnvironment('VAANI_API', defaultValue: 'http://10.0.2.2:8000');
+const _apiOverride = String.fromEnvironment('VAANI_API');
+final String apiBaseUrl = _apiOverride.isNotEmpty
+    ? _apiOverride
+    : (Platform.isIOS ? 'http://127.0.0.1:8000' : 'http://10.0.2.2:8000');
 
 /// A failure with a message that can be shown to the user as-is.
 class ApiException implements Exception {
@@ -26,7 +29,7 @@ class Api {
   final http.Client _http;
   String? token;
 
-  Api({this.baseUrl = apiBaseUrl, http.Client? client, this.token}) : _http = client ?? http.Client();
+  Api({String? baseUrl, http.Client? client, this.token}) : baseUrl = baseUrl ?? apiBaseUrl, _http = client ?? http.Client();
 
   Map<String, String> get _headers => {'Content-Type': 'application/json', if (token != null) 'Authorization': 'Bearer $token'};
 
