@@ -6,6 +6,7 @@ import '../app/theme.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
 import '../data/plan.dart';
+import '../services/api.dart';
 import '../widgets/common.dart';
 import 'conversation_screen.dart' show askText;
 
@@ -144,7 +145,7 @@ class ProfileScreen extends StatelessWidget {
                 ListTile(
                   leading: const Icon(Icons.shield_outlined),
                   title: const Text('Privacy & data'),
-                  subtitle: const Text('Audio deleted after ${Copy.audioRetentionDays} days'),
+                  subtitle: const Text('Audio deleted once transcribed'),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => _privacySheet(context),
                 ),
@@ -172,19 +173,19 @@ class ProfileScreen extends StatelessWidget {
                         ),
                       ),
                     );
-                    if (m != null) {
-                      account.defaultMode = m;
-                      state.touch();
-                    }
+                    if (m != null) state.setDefaultMode(m);
                   },
                 ),
-                const Divider(indent: 56),
-                ListTile(
-                  leading: const Icon(Icons.science_outlined),
-                  title: Text(state.hasSampleData ? 'Remove sample conversations' : 'Add sample conversations'),
-                  subtitle: const Text('A demo client call to explore the app'),
-                  onTap: () => state.hasSampleData ? state.removeSampleData() : state.loadSampleData(),
-                ),
+                if (account.canSwitchPlanForTesting) ...[
+                  const Divider(indent: 56),
+                  SwitchListTile(
+                    secondary: const Icon(Icons.science_outlined),
+                    title: const Text('Test: use Pro plan'),
+                    subtitle: const Text('Test server only — no payment'),
+                    value: state.plan == Plan.pro,
+                    onChanged: (v) => state.setPlanForTesting(v ? 'pro' : 'free'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -200,7 +201,7 @@ class ProfileScreen extends StatelessWidget {
                       context,
                       title: 'Delete all conversations?',
                       body:
-                          'Every conversation, transcript, task and audio file on this phone will be deleted. This can\'t be undone.',
+                          'Every conversation, transcript and task in your account will be deleted, on this phone and on our server. This can\'t be undone.',
                       action: 'Delete all',
                     );
                     if (ok) await state.deleteAllConversations();
@@ -208,26 +209,48 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 const Divider(indent: 56),
                 ListTile(
-                  leading: const Icon(Icons.logout, color: VColors.error),
-                  title: const Text('Log out', style: TextStyle(color: VColors.error)),
+                  leading: const Icon(Icons.logout),
+                  title: const Text('Log out'),
                   onTap: () async {
                     final ok = await _confirm(
                       context,
                       title: 'Log out?',
-                      body:
-                          'Your conversations are only stored on this phone, so logging out deletes them. This can\'t be undone.',
-                      action: 'Log out and delete',
+                      body: 'Your conversations stay safe in your account. Log in again with the same number to see them.',
+                      action: 'Log out',
                     );
                     if (!ok || !context.mounted) return;
                     Navigator.of(context).popUntil((r) => r.isFirst);
-                    await state.signOutAndErase();
+                    await state.signOut();
+                  },
+                ),
+                const Divider(indent: 56),
+                ListTile(
+                  leading: const Icon(Icons.person_remove_outlined, color: VColors.error),
+                  title: const Text('Delete my account', style: TextStyle(color: VColors.error)),
+                  onTap: () async {
+                    final ok = await _confirm(
+                      context,
+                      title: 'Delete your account?',
+                      body:
+                          'Your account and every conversation, transcript and task in it will be permanently deleted from our server and this phone.',
+                      action: 'Delete account',
+                    );
+                    if (!ok || !context.mounted) return;
+                    final messenger = ScaffoldMessenger.of(context);
+                    final nav = Navigator.of(context);
+                    try {
+                      await state.deleteAccount();
+                      nav.popUntil((r) => r.isFirst);
+                    } on ApiException catch (e) {
+                      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+                    }
                   },
                 ),
               ],
             ),
           ),
           const SizedBox(height: VSpace.xl),
-          Center(child: Text('${Copy.appName} · test build', style: VText.caption)),
+          Center(child: Text('${Copy.appName} · test build · server $apiBaseUrl', style: VText.caption)),
         ],
       ),
     );

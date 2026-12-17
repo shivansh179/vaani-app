@@ -24,7 +24,8 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
     super.didChangeDependencies();
     final c = AppScope.of(context).conversation(widget.conversationId);
     // When ready while this screen is open, go straight to the summary.
-    if (c != null && c.isReady && !_opened) {
+    // Also open it when only the summary failed: the transcript is still worth reading.
+    if (c != null && (c.isReady || (c.stage == ProcessingStage.failed && c.transcript.isNotEmpty)) && !_opened) {
       _opened = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
@@ -57,35 +58,65 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
                 style: VText.label.copyWith(color: VColors.n7, fontWeight: FontWeight.w400),
               ),
               const SizedBox(height: VSpace.xl),
-              VCard(
-                child: Column(
-                  children: [
-                    _Step(icon: Icons.graphic_eq, title: 'Cleaning audio', state: _stateFor(c.stage, ProcessingStage.cleaning)),
-                    _Step(
-                      icon: Icons.notes,
-                      title: 'Transcribing',
-                      state: _stateFor(c.stage, ProcessingStage.transcribing),
-                      progress: c.stage == ProcessingStage.transcribing ? c.transcribeProgress : null,
-                      detail: c.stage == ProcessingStage.transcribing ? 'Detecting language and speakers' : null,
-                    ),
-                    _Step(
-                      icon: Icons.auto_awesome,
-                      title: 'Summarising',
-                      state: _stateFor(c.stage, ProcessingStage.summarising),
-                      last: true,
-                    ),
-                    const Divider(),
-                    const SizedBox(height: VSpace.md),
-                    Row(
-                      children: [
-                        const Icon(Icons.schedule, size: 20, color: VColors.n7),
-                        const SizedBox(width: VSpace.sm),
-                        Text(_eta(c), style: VText.label.copyWith(fontWeight: FontWeight.w400)),
-                      ],
-                    ),
-                  ],
+              if (c.stage == ProcessingStage.failed) ...[
+                VCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.error_outline, color: VColors.error),
+                          SizedBox(width: VSpace.sm),
+                          Text('Couldn\'t finish this one', style: VText.title),
+                        ],
+                      ),
+                      const SizedBox(height: VSpace.sm),
+                      Text(c.error ?? 'Something went wrong.', style: VText.body.copyWith(color: VColors.n7)),
+                      const SizedBox(height: VSpace.lg),
+                      FilledButton.icon(
+                        onPressed: () => state.retry(c),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Retry'),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(height: VSpace.md),
+              ] else
+                VCard(
+                  child: Column(
+                    children: [
+                      _Step(
+                        icon: Icons.cloud_upload_outlined,
+                        title: 'Uploading',
+                        state: _stateFor(c.stage, ProcessingStage.uploading),
+                      ),
+                      _Step(icon: Icons.graphic_eq, title: 'Cleaning audio', state: _stateFor(c.stage, ProcessingStage.cleaning)),
+                      _Step(
+                        icon: Icons.notes,
+                        title: 'Transcribing',
+                        state: _stateFor(c.stage, ProcessingStage.transcribing),
+                        progress: c.stage == ProcessingStage.transcribing ? c.transcribeProgress : null,
+                        detail: c.stage == ProcessingStage.transcribing ? 'Detecting languages and who spoke when' : null,
+                      ),
+                      _Step(
+                        icon: Icons.auto_awesome,
+                        title: 'Summarising',
+                        state: _stateFor(c.stage, ProcessingStage.summarising),
+                        last: true,
+                      ),
+                      const Divider(),
+                      const SizedBox(height: VSpace.md),
+                      Row(
+                        children: [
+                          const Icon(Icons.schedule, size: 20, color: VColors.n7),
+                          const SizedBox(width: VSpace.sm),
+                          Text(_eta(c), style: VText.label.copyWith(fontWeight: FontWeight.w400)),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               const SizedBox(height: VSpace.md),
               VCard(
                 child: Row(
@@ -101,8 +132,7 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
                     Switch(
                       value: notify,
                       onChanged: (v) {
-                        v ? state.notifyWhenReady.add(c.id) : state.notifyWhenReady.remove(c.id);
-                        state.touch();
+                        setState(() => v ? state.notifyWhenReady.add(c.id) : state.notifyWhenReady.remove(c.id));
                       },
                     ),
                   ],
@@ -135,12 +165,19 @@ class _ProcessingScreenState extends State<ProcessingScreen> {
     );
   }
 
-  String _eta(Conversation c) => switch (c.stage) {
-    ProcessingStage.cleaning => 'About 10 sec left',
-    ProcessingStage.transcribing => 'About ${(8 * (1 - c.transcribeProgress)).ceil() + 2} sec left',
-    ProcessingStage.summarising => 'Almost done',
-    _ => 'Done',
-  };
+  /// Rough estimate: transcription runs at about 0.3x the recording length on the server.
+  String _eta(Conversation c) {
+    final total = c.length.inSeconds * 0.3 + 15;
+    final left = switch (c.stage) {
+      ProcessingStage.uploading || ProcessingStage.cleaning => total,
+      ProcessingStage.transcribing => total * (1 - c.transcribeProgress),
+      ProcessingStage.summarising => 10.0,
+      _ => 0.0,
+    };
+    if (left <= 0) return 'Done';
+    if (left < 60) return 'About ${left.ceil()} sec left';
+    return 'About ${(left / 60).ceil()} min left';
+  }
 
   _StepState _stateFor(ProcessingStage current, ProcessingStage step) {
     if (current == ProcessingStage.ready || current.index > step.index) return _StepState.done;

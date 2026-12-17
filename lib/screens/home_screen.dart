@@ -20,7 +20,7 @@ class HomeScreen extends StatelessWidget {
     final now = DateTime.now();
     final convs = state.conversations;
     final todayPoints = convs
-        .where((c) => c.isReady && !c.isDemo && isSameDay(c.startedAt, now) && c.keyPoints.isNotEmpty)
+        .where((c) => c.isReady && isSameDay(c.startedAt, now) && c.keyPoints.isNotEmpty)
         .map((c) => c.keyPoints.first)
         .take(3)
         .toList();
@@ -158,11 +158,6 @@ class _EmptyState extends StatelessWidget {
             'Tap Record below. Keep the phone between speakers — Hindi, English and Hinglish all work.',
             style: VText.body.copyWith(color: VColors.n7),
             textAlign: TextAlign.center,
-          ),
-          const SizedBox(height: VSpace.md),
-          TextButton(
-            onPressed: () => AppScope.read(context).loadSampleData(),
-            child: const Text('Or explore with a sample conversation'),
           ),
         ],
       ),

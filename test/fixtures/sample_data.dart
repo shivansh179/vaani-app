@@ -1,4 +1,4 @@
-import 'models.dart';
+import 'package:vaani/data/models.dart';
 
 /// One canonical sample dataset, used by every screen.
 /// Fixes from the design review:

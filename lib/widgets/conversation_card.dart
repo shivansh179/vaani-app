@@ -15,7 +15,9 @@ class ConversationCard extends StatelessWidget {
   static void open(BuildContext context, Conversation c) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => c.isReady ? ConversationScreen(conversationId: c.id) : ProcessingScreen(conversationId: c.id),
+        builder: (_) => c.isReady || (c.stage == ProcessingStage.failed && c.transcript.isNotEmpty)
+            ? ConversationScreen(conversationId: c.id)
+            : ProcessingScreen(conversationId: c.id),
       ),
     );
   }
@@ -51,14 +53,26 @@ class ConversationCard extends StatelessWidget {
               style: VText.label.copyWith(color: VColors.n7, fontWeight: FontWeight.w400),
             )
           else if (c.stage == ProcessingStage.failed)
-            Text('Processing failed · tap to retry', style: VText.label.copyWith(color: VColors.error))
+            Text(
+              !c.uploaded
+                  ? 'Not uploaded yet · tap to retry'
+                  : c.transcript.isNotEmpty
+                  ? 'Transcript ready · summary failed'
+                  : 'Processing failed · tap to retry',
+              style: VText.label.copyWith(color: VColors.error),
+            )
           else ...[
-            Text('Processing… ${(c.transcribeProgress * 100).round()}%', style: VText.label.copyWith(color: VColors.primary)),
+            Text(switch (c.stage) {
+              ProcessingStage.uploading => 'Uploading…',
+              ProcessingStage.cleaning => 'Preparing audio…',
+              ProcessingStage.summarising => 'Writing summary…',
+              _ => 'Transcribing… ${(c.transcribeProgress * 100).round()}%',
+            }, style: VText.label.copyWith(color: VColors.primary)),
             const SizedBox(height: VSpace.sm),
             ClipRRect(
               borderRadius: BorderRadius.circular(VRadius.pill),
               child: LinearProgressIndicator(
-                value: c.stage == ProcessingStage.cleaning ? null : c.transcribeProgress,
+                value: c.stage == ProcessingStage.transcribing ? c.transcribeProgress : null,
                 minHeight: 6,
                 backgroundColor: VColors.primaryContainer,
                 color: VColors.primary,

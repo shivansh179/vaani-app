@@ -12,20 +12,21 @@ class Copy {
   /// "Audio is deleted after processing" but also offer reprocessing.
   /// Keeping audio on-device for a short window makes both true.
   static const audioRetentionDays = 7;
-  static const audioPromise = 'Audio stays on this phone for $audioRetentionDays days, then it\'s deleted';
+  static const audioPromise =
+      'Audio is deleted from our server once it\'s transcribed, and from this phone after $audioRetentionDays days';
 
   static const recordingNotice =
       'Hi, I\'m recording this conversation with $appName to take notes. '
-      'Audio stays on my phone and is deleted after $audioRetentionDays days.';
+      'The audio is only used to make a transcript and is then deleted.';
 
-  static const demoNotice = 'Demo summary — connect the AI backend to get real transcripts and summaries.';
-
-  /// MUST be updated when the real AI backend ships (audio will then leave the phone).
-  static const processingPromise = 'In this test build, nothing leaves your phone.';
+  /// Keep in sync with the server (backend/app/pipeline.py deletes audio after transcription).
+  static const processingPromise =
+      'Audio is sent securely to Vaani\'s server to make the transcript, then deleted there. '
+      'Your notes are saved in your account.';
 
   static const privacyPoints = <(IconData, String, String)>[
     (Icons.auto_delete_outlined, 'Audio deletes itself', '$audioPromise. Transcripts and summaries stay until you delete them.'),
-    (Icons.phonelink_lock_outlined, 'Stays on this phone', processingPromise),
+    (Icons.lock_outline, 'Private processing', processingPromise),
     (
       Icons.record_voice_over_outlined,
       'Tell people before you record',

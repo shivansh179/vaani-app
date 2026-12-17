@@ -233,6 +233,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
     final state = AppScope.read(context);
     final c = state.saveRecording(
       title: r.title,
+      titleAuto: r.titleAuto,
       mode: r.mode,
       startedAt: _startedAt,
       length: _elapsed,
@@ -726,7 +727,10 @@ class _SaveResult {
   final String title;
   final Mode mode;
   final List<String> peopleIds;
-  _SaveResult(this.action, {this.title = '', this.mode = Mode.general, this.peopleIds = const []});
+
+  /// True when the user kept the suggested title (the AI may then write a better one).
+  final bool titleAuto;
+  _SaveResult(this.action, {this.title = '', this.mode = Mode.general, this.peopleIds = const [], this.titleAuto = true});
 }
 
 class _SaveSheet extends StatefulWidget {
@@ -882,6 +886,7 @@ class _SaveSheetState extends State<_SaveSheet> {
                   _SaveResult(
                     _SaveAction.save,
                     title: _title.text.trim().isEmpty ? _suggestTitle(_mode) : _title.text.trim(),
+                    titleAuto: !_titleEdited || _title.text.trim().isEmpty,
                     mode: _mode,
                     peopleIds: _people,
                   ),

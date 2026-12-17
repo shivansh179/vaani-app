@@ -7,16 +7,18 @@ import '../app/copy.dart';
 import '../app/theme.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
-import '../services/auth_service.dart';
+import '../services/api.dart';
 
 /// Welcome slides → phone → OTP → profile → privacy.
 /// Design-review fixes: one progress indicator for the whole setup, profile and
 /// "what will you record" merged into one step, consent box starts unticked,
 /// Verify stays disabled until all 6 digits are entered, no plan picker before
 /// the user has seen any value (everyone starts on Free).
+/// Indian mobile numbers: 10 digits starting with 6–9.
+bool isValidIndianMobile(String digits) => RegExp(r'^[6-9]\d{9}$').hasMatch(digits);
+
 class OnboardingScreen extends StatefulWidget {
-  final AuthService auth;
-  const OnboardingScreen({super.key, this.auth = const DevAuthService()});
+  const OnboardingScreen({super.key});
 
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
@@ -27,6 +29,7 @@ enum _Step { welcome, phone, otp, profile, privacy }
 class _OnboardingScreenState extends State<OnboardingScreen> {
   _Step _step = _Step.welcome;
   String _phone = '';
+  String? _devCode;
   String _name = '';
   Mode _mode = Mode.general;
 
@@ -39,8 +42,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     if (i > 0) _go(_Step.values[i - 1]);
   }
 
-  void _finish() {
-    AppScope.read(context).completeOnboarding(phone: _phone, name: _name, defaultMode: _mode);
+  Future<void> _finish() async {
+    try {
+      await AppScope.read(context).completeOnboarding(name: _name, defaultMode: _mode);
+    } on ApiException catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   @override
@@ -49,18 +56,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final body = switch (_step) {
       _Step.welcome => _Welcome(onDone: () => _go(_Step.phone)),
       _Step.phone => _PhoneStep(
-        auth: widget.auth,
         initial: _phone,
-        onSent: (p) {
+        onSent: (p, devCode) {
           _phone = p;
+          _devCode = devCode;
           _go(_Step.otp);
         },
       ),
       _Step.otp => _OtpStep(
-        auth: widget.auth,
         phone: _phone,
+        devCode: _devCode,
         onEdit: () => _go(_Step.phone),
-        onVerified: () => _go(_Step.profile),
+        // Returning users with a finished profile go straight into the app.
+        onVerified: (returning) {
+          if (!returning) _go(_Step.profile);
+        },
       ),
       _Step.profile => _ProfileStep(
         initialName: _name,
@@ -248,10 +258,9 @@ class _StepScaffold extends StatelessWidget {
 }
 
 class _PhoneStep extends StatefulWidget {
-  final AuthService auth;
   final String initial;
-  final ValueChanged<String> onSent;
-  const _PhoneStep({required this.auth, required this.initial, required this.onSent});
+  final void Function(String phone, String? devCode) onSent;
+  const _PhoneStep({required this.initial, required this.onSent});
 
   @override
   State<_PhoneStep> createState() => _PhoneStepState();
@@ -274,10 +283,10 @@ class _PhoneStepState extends State<_PhoneStep> {
       _error = null;
     });
     try {
-      await widget.auth.sendOtp(_digits);
-      if (mounted) widget.onSent(_digits);
-    } catch (_) {
-      if (mounted) setState(() => _error = 'Couldn\'t send the code. Check your connection and try again.');
+      final devCode = await AppScope.read(context).requestOtp(_digits);
+      if (mounted) widget.onSent(_digits, devCode);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -330,11 +339,11 @@ class _PhoneStepState extends State<_PhoneStep> {
 }
 
 class _OtpStep extends StatefulWidget {
-  final AuthService auth;
   final String phone;
+  final String? devCode;
   final VoidCallback onEdit;
-  final VoidCallback onVerified;
-  const _OtpStep({required this.auth, required this.phone, required this.onEdit, required this.onVerified});
+  final ValueChanged<bool> onVerified;
+  const _OtpStep({required this.phone, required this.devCode, required this.onEdit, required this.onVerified});
 
   @override
   State<_OtpStep> createState() => _OtpStepState();
@@ -347,6 +356,7 @@ class _OtpStepState extends State<_OtpStep> {
   String? _error;
   int _resendIn = 30;
   Timer? _timer;
+  late String? _devCode = widget.devCode;
 
   @override
   void initState() {
@@ -370,21 +380,31 @@ class _OtpStepState extends State<_OtpStep> {
       _verifying = true;
       _error = null;
     });
-    final ok = await widget.auth.verifyOtp(widget.phone, _ctrl.text);
-    if (!mounted) return;
-    setState(() => _verifying = false);
-    if (ok) {
-      widget.onVerified();
-    } else {
-      setState(() => _error = 'That code didn\'t work. Check the SMS and try again.');
+    try {
+      final returning = await AppScope.read(context).verifyOtp(widget.phone, _ctrl.text);
+      if (!mounted) return;
+      setState(() => _verifying = false);
+      widget.onVerified(returning);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _verifying = false;
+        _error = e.message;
+      });
     }
   }
 
   Future<void> _resend() async {
-    await widget.auth.sendOtp(widget.phone);
-    _ctrl.clear();
-    _startTimer();
-    if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('New code sent')));
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final code = await AppScope.read(context).requestOtp(widget.phone);
+      _ctrl.clear();
+      _startTimer();
+      setState(() => _devCode = code);
+      messenger.showSnackBar(const SnackBar(content: Text('New code sent')));
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
   }
 
   @override
@@ -479,13 +499,13 @@ class _OtpStepState extends State<_OtpStep> {
             alignment: Alignment.centerLeft,
             child: TextButton(onPressed: _resend, child: const Text('Resend code')),
           ),
-        if (widget.auth.isTestMode) ...[
+        if (_devCode != null) ...[
           const SizedBox(height: VSpace.lg),
           Container(
             padding: const EdgeInsets.all(VSpace.md),
             decoration: BoxDecoration(color: VColors.accentContainer, borderRadius: BorderRadius.circular(VRadius.chip)),
             child: Text(
-              'Test build: no SMS is sent — any 6-digit code works.',
+              'Test server: no SMS is sent. Your code is $_devCode',
               style: VText.label.copyWith(color: VColors.accentText),
             ),
           ),

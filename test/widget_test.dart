@@ -4,6 +4,8 @@ import 'package:vaani/data/app_state.dart';
 import 'package:vaani/data/plan.dart';
 import 'package:vaani/main.dart';
 
+import 'fixtures/helpers.dart';
+
 Future<void> pumpApp(WidgetTester tester, AppState state) async {
   tester.view.physicalSize = const Size(1170, 2532);
   tester.view.devicePixelRatio = 3;
@@ -21,7 +23,7 @@ Future<void> openClientCall(WidgetTester tester) async {
 
 void main() {
   testWidgets('Home shows user, quota, tasks and the conversation', (tester) async {
-    await pumpApp(tester, AppState());
+    await pumpApp(tester, seededState());
 
     expect(find.textContaining('Arjun'), findsOneWidget);
     expect(find.textContaining('of 3 hrs used'), findsOneWidget);
@@ -31,7 +33,7 @@ void main() {
   });
 
   testWidgets('Conversation opens with matching task count and transcript', (tester) async {
-    await pumpApp(tester, AppState());
+    await pumpApp(tester, seededState());
     await openClientCall(tester);
     expect(find.text('Key points'), findsOneWidget);
     expect(find.text('Tasks (3)'), findsOneWidget);
@@ -48,7 +50,7 @@ void main() {
   });
 
   testWidgets('WhatsApp is gated on Free plan', (tester) async {
-    final state = AppState();
+    final state = seededState();
     expect(state.plan.has(PlanFeature.whatsappSummaries), isFalse);
     await pumpApp(tester, state);
     await openClientCall(tester);
@@ -58,12 +60,12 @@ void main() {
   });
 
   test('Quota math is consistent', () {
-    final s = AppState(now: DateTime(2026, 12, 17, 18));
+    final s = seededState(now: DateTime(2026, 12, 17, 18));
     expect(s.usedHoursThisMonth + s.hoursLeft, closeTo(Plan.free.monthlyHours, 0.001));
   });
 
   testWidgets('New user sees the empty state', (tester) async {
-    await pumpApp(tester, AppState(seed: false));
+    await pumpApp(tester, emptyState());
     expect(find.text('Record your first conversation'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);
   });

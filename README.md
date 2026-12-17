@@ -32,7 +32,16 @@ flutter test
   `lib/services/auth_service.dart` — `DevAuthService` accepts any 6-digit code (test build).
 - Profile: name, plan/usage, default mode, privacy, sample data on/off, delete all, log out.
 
+## Round 3: real backend
+- `backend/` — FastAPI server: phone+OTP login, accounts, conversations and tasks in SQLite,
+  audio upload, local Whisper transcription with speaker detection, Claude summaries/tasks/Ask.
+  See `backend/README.md`. Start it with `backend/run.sh`.
+- The app talks to it through `lib/services/api.dart` (`--dart-define=VAANI_API=...`, default
+  `http://10.0.2.2:8000` for the emulator). Sample data now lives only in `test/fixtures/`.
+- Upload → processing progress → transcript/summary are live; edits, tasks, speaker names,
+  regenerate, Ask (Pro), share/WhatsApp, delete account all go through the server.
+
 ## Not real yet
-- AI transcription/summary is simulated in `AppState._runPipeline` — replace with the backend.
-- OTP is fake (no SMS). No cloud sync — logging out deletes data on the phone.
-- No payments, WhatsApp, calendar, Ask chat, Hindi UI.
+- SMS: the test server shows the code on screen instead of texting it (`VAANI_DEV_OTP`).
+- Payments: Free/Pro is switched from Profile on the test server only.
+- Push notifications when a summary is ready (in-app banner only), calendar, Hindi UI.

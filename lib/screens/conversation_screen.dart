@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:share_plus/share_plus.dart';
 
 import '../app/copy.dart';
 import '../app/format.dart';
@@ -8,6 +9,7 @@ import '../data/app_state.dart';
 import '../data/models.dart';
 import '../data/plan.dart';
 import '../widgets/common.dart';
+import 'processing_screen.dart';
 
 class ConversationScreen extends StatefulWidget {
   final String conversationId;
@@ -55,12 +57,23 @@ class _ConversationScreenState extends State<ConversationScreen> with SingleTick
     if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Summary copied')));
   }
 
+  Future<void> _share(AppState state, Conversation c) =>
+      SharePlus.instance.share(ShareParams(text: _asText(state, c), subject: c.title));
+
+  /// Opens WhatsApp with the summary filled in (falls back to the share sheet).
+  Future<void> _whatsApp(AppState state, Conversation c) async {
+    final uri = Uri.parse('whatsapp://send?text=${Uri.encodeComponent(_asText(state, c))}');
+    try {
+      const channel = MethodChannel('vaani/recording');
+      final ok = await channel.invokeMethod<bool>('openUrl', {'url': uri.toString()}) ?? false;
+      if (ok) return;
+    } catch (_) {}
+    await _share(state, c);
+  }
+
   Future<void> _rename(AppState state, Conversation c) async {
     final name = await askText(context, title: 'Rename conversation', initial: c.title);
-    if (name != null && name.isNotEmpty) {
-      c.title = name;
-      state.touch();
-    }
+    if (name != null && name.isNotEmpty) state.renameConversation(c, name);
   }
 
   Future<void> _delete(AppState state, Conversation c) async {
@@ -169,7 +182,13 @@ class _ConversationScreenState extends State<ConversationScreen> with SingleTick
       body: TabBarView(
         controller: _tabs,
         children: [
-          _SummaryTab(conversation: c, onCopy: () => _copySummary(state, c), onSeeTasks: () => _tabs.animateTo(2)),
+          _SummaryTab(
+            conversation: c,
+            onCopy: () => _copySummary(state, c),
+            onShare: () => _share(state, c),
+            onWhatsApp: () => _whatsApp(state, c),
+            onSeeTasks: () => _tabs.animateTo(2),
+          ),
           _TranscriptTab(conversation: c, highlight: _highlight),
           _TasksTab(conversation: c, onSource: _jumpToTranscript),
         ],
@@ -183,18 +202,25 @@ class _ConversationScreenState extends State<ConversationScreen> with SingleTick
 class _SummaryTab extends StatelessWidget {
   final Conversation conversation;
   final VoidCallback onCopy;
+  final VoidCallback onShare;
+  final VoidCallback onWhatsApp;
   final VoidCallback onSeeTasks;
-  const _SummaryTab({required this.conversation, required this.onCopy, required this.onSeeTasks});
+  const _SummaryTab({
+    required this.conversation,
+    required this.onCopy,
+    required this.onShare,
+    required this.onWhatsApp,
+    required this.onSeeTasks,
+  });
 
   Future<void> _edit(BuildContext context, AppState state) async {
     final c = conversation;
     final text = await askText(context, title: 'Edit key points', initial: c.keyPoints.join('\n'), multiline: true);
     if (text == null) return;
-    c.keyPoints = text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
-    state.touch();
+    state.setKeyPoints(c, text.split('\n').map((s) => s.trim()).where((s) => s.isNotEmpty).toList());
   }
 
-  Future<void> _regenerate(BuildContext context) async {
+  Future<void> _regenerate(BuildContext context, AppState state) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -206,7 +232,11 @@ class _SummaryTab extends StatelessWidget {
         ],
       ),
     );
-    if (ok == true && context.mounted) showComingSoon(context, 'Regenerate (needs the AI backend)');
+    if (ok != true || !context.mounted) return;
+    final nav = Navigator.of(context);
+    await state.regenerate(conversation);
+    // While the AI rewrites it, show progress; the summary opens again when it's ready.
+    nav.pushReplacement(MaterialPageRoute(builder: (_) => ProcessingScreen(conversationId: conversation.id)));
   }
 
   @override
@@ -223,40 +253,67 @@ class _SummaryTab extends StatelessWidget {
           child: ListView(
             padding: const EdgeInsets.all(VSpace.lg),
             children: [
-              Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                runSpacing: VSpace.xs,
-                children: [
-                  AiBadge(label: c.isDemo ? 'Demo' : 'AI-generated'),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+              if (c.stage == ProcessingStage.failed) ...[
+                VCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      TextButton.icon(
-                        onPressed: () => _edit(context, state),
-                        icon: const Icon(Icons.edit_outlined, size: 18),
-                        label: const Text('Edit'),
+                      const Row(
+                        children: [
+                          Icon(Icons.error_outline, color: VColors.error),
+                          SizedBox(width: VSpace.sm),
+                          Expanded(child: Text('No summary yet', style: VText.headline)),
+                        ],
                       ),
-                      TextButton.icon(
-                        onPressed: () => _regenerate(context),
-                        icon: const Icon(Icons.refresh, size: 18),
-                        label: const Text('Regenerate'),
+                      const SizedBox(height: VSpace.sm),
+                      Text(c.error ?? 'The summary couldn\'t be made.', style: VText.body.copyWith(color: VColors.n7)),
+                      const SizedBox(height: VSpace.md),
+                      FilledButton.icon(
+                        onPressed: () => state.retry(c),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Try again'),
                       ),
                     ],
                   ),
-                ],
-              ),
-              const SizedBox(height: VSpace.md),
-              VCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+                ),
+                const SizedBox(height: VSpace.md),
+              ],
+              if (c.keyPoints.isNotEmpty) ...[
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  runSpacing: VSpace.xs,
                   children: [
-                    const Text('Key points', style: VText.headline),
-                    const SizedBox(height: VSpace.sm),
-                    for (final p in c.keyPoints) Bullet(p),
+                    const AiBadge(),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextButton.icon(
+                          onPressed: () => _edit(context, state),
+                          icon: const Icon(Icons.edit_outlined, size: 18),
+                          label: const Text('Edit'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => _regenerate(context, state),
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text('Regenerate'),
+                        ),
+                      ],
+                    ),
                   ],
                 ),
-              ),
+                const SizedBox(height: VSpace.md),
+                VCard(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Key points', style: VText.headline),
+                      const SizedBox(height: VSpace.sm),
+                      for (final p in c.keyPoints) Bullet(p),
+                    ],
+                  ),
+                ),
+              ],
               if (c.decisions.isNotEmpty) ...[
                 const SizedBox(height: VSpace.md),
                 VCard(
@@ -337,11 +394,7 @@ class _SummaryTab extends StatelessWidget {
               Row(
                 children: [
                   Expanded(
-                    child: _TonalButton(
-                      icon: Icons.translate,
-                      label: 'Translate',
-                      onTap: () => showComingSoon(context, 'Translate'),
-                    ),
+                    child: _TonalButton(icon: Icons.ios_share, label: 'Share', onTap: onShare),
                   ),
                   const SizedBox(width: VSpace.md),
                   Expanded(
@@ -354,9 +407,7 @@ class _SummaryTab extends StatelessWidget {
         ),
         _BottomBar(
           child: FilledButton.icon(
-            onPressed: () => canWhatsApp
-                ? showComingSoon(context, 'WhatsApp sending')
-                : showUpgradeSheet(context, PlanFeature.whatsappSummaries),
+            onPressed: () => canWhatsApp ? onWhatsApp() : showUpgradeSheet(context, PlanFeature.whatsappSummaries),
             icon: Icon(canWhatsApp ? Icons.chat_outlined : Icons.lock_outline),
             label: const Text('Send to WhatsApp'),
           ),
@@ -440,13 +491,11 @@ class _TranscriptTabState extends State<_TranscriptTab> {
   Future<void> _editLine(AppState state, TranscriptLine line) async {
     final text = await askText(context, title: 'Edit line', initial: line.text, multiline: true);
     if (text == null || text.isEmpty) return;
-    line.text = text;
-    line.lowConfidenceWord = null;
-    state.touch();
+    state.editLine(widget.conversation, line, text);
   }
 
   Future<void> _renameSpeakers(AppState state) async {
-    final ids = widget.conversation.transcript.map((l) => l.speakerId).toSet().where((id) => id != 'me').toList();
+    final ids = widget.conversation.transcript.map((l) => l.speakerId).toSet().where((id) => !state.person(id).isMe).toList();
     await showModalBottomSheet(
       context: context,
       builder: (ctx) => SafeArea(
@@ -503,7 +552,7 @@ class _TranscriptTabState extends State<_TranscriptTab> {
                 ],
               ),
               const SizedBox(height: VSpace.md),
-              Text('✦ AI-cleaned transcript · Tap any line to edit', style: VText.caption.copyWith(fontSize: 13)),
+              Text('✦ Automatic transcript · Tap any line to edit', style: VText.caption.copyWith(fontSize: 13)),
               const SizedBox(height: VSpace.md),
               if (lines.isEmpty)
                 Padding(

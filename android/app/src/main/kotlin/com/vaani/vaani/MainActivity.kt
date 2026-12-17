@@ -39,6 +39,15 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(true)
                 }
+                "openUrl" -> {
+                    // Used for whatsapp://send links; returns false if no app can open it.
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(call.argument<String>("url"))))
+                        result.success(true)
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        result.success(false)
+                    }
+                }
                 else -> result.notImplemented()
             }
         }

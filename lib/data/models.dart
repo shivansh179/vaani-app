@@ -37,7 +37,8 @@ class Person {
     return (parts.first[0] + parts.last[0]).toUpperCase();
   }
 
-  String get firstName => name.split(' ').first;
+  /// "Rahul Mehta" → "Rahul"; unnamed speakers keep their number ("Speaker 2").
+  String get firstName => RegExp(r'^Speaker \d+$').hasMatch(name) ? name : name.split(' ').first;
 
   Color get color => isMe ? VColors.speakerYou : VColors.speakers[colorIndex % VColors.speakers.length];
 }
@@ -81,7 +82,8 @@ class TaskItem {
   });
 }
 
-enum ProcessingStage { cleaning, transcribing, summarising, ready, failed }
+/// uploading → (server) cleaning → transcribing → summarising → ready; failed at any step.
+enum ProcessingStage { uploading, cleaning, transcribing, summarising, ready, failed }
 
 class Conversation {
   final String id;
@@ -100,8 +102,18 @@ class Conversation {
   ProcessingStage stage;
   double transcribeProgress;
 
-  /// True for summaries made without the real AI backend.
-  bool isDemo;
+  /// Why processing failed, in words the user can act on.
+  String? error;
+
+  /// False until the audio has reached the server (a failed upload is retried from the phone).
+  bool uploaded;
+
+  /// Title chosen by the app (the AI may replace it with a better one).
+  bool titleAuto;
+  String mic;
+
+  /// Names the user said were present (sent to the AI to help name speakers).
+  List<String> peopleNames;
 
   Conversation({
     required this.id,
@@ -118,8 +130,13 @@ class Conversation {
     List<String>? audioPaths,
     this.stage = ProcessingStage.ready,
     this.transcribeProgress = 1,
-    this.isDemo = false,
-  }) : peopleIds = peopleIds ?? [],
+    this.error,
+    this.uploaded = true,
+    this.titleAuto = false,
+    this.mic = '',
+    List<String>? peopleNames,
+  }) : peopleNames = peopleNames ?? [],
+       peopleIds = peopleIds ?? [],
        keyPoints = keyPoints ?? [],
        decisions = decisions ?? [],
        transcript = transcript ?? [],
@@ -127,6 +144,7 @@ class Conversation {
        audioPaths = audioPaths ?? [];
 
   bool get isReady => stage == ProcessingStage.ready;
+  bool get isProcessing => stage != ProcessingStage.ready && stage != ProcessingStage.failed;
 }
 
 /// The signed-in user.
@@ -135,8 +153,21 @@ class Account {
   String name;
   Mode defaultMode;
   DateTime? consentAt;
+  String plan; // 'free' | 'pro'
 
-  Account({required this.phone, required this.name, this.defaultMode = Mode.general, this.consentAt});
+  /// The test server lets you switch plans without paying.
+  bool canSwitchPlanForTesting;
+
+  Account({
+    required this.phone,
+    required this.name,
+    this.defaultMode = Mode.general,
+    this.consentAt,
+    this.plan = 'free',
+    this.canSwitchPlanForTesting = false,
+  });
+
+  bool get isComplete => name.trim().isNotEmpty && consentAt != null;
 
   String get displayPhone => '+91 ${phone.substring(0, 5)} ${phone.substring(5)}';
 }

@@ -32,6 +32,7 @@ class _VaaniAppState extends State<VaaniApp> {
   void initState() {
     super.initState();
     widget.state.onReady = _onReady;
+    widget.state.onError = (m) => _messengerKey.currentState?.showSnackBar(SnackBar(content: Text(m), persist: false));
   }
 
   /// In-app "summary ready" banner for conversations the user left while processing.
