@@ -5,6 +5,7 @@ import '../app/theme.dart';
 import '../data/app_state.dart';
 import '../widgets/common.dart';
 import '../widgets/conversation_card.dart';
+import 'profile_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   final VoidCallback onSeeAllTasks;
@@ -46,7 +47,15 @@ class HomeScreen extends StatelessWidget {
               ),
               IconButton(onPressed: onSearch, tooltip: 'Search', icon: const Icon(Icons.search, size: 28)),
               const SizedBox(width: VSpace.xs),
-              PersonAvatar(state.me, size: 44),
+              Semantics(
+                button: true,
+                label: 'Profile',
+                child: InkWell(
+                  customBorder: const CircleBorder(),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfileScreen())),
+                  child: PersonAvatar(state.me, size: 44),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: VSpace.lg),
@@ -149,6 +158,11 @@ class _EmptyState extends StatelessWidget {
             'Tap Record below. Keep the phone between speakers — Hindi, English and Hinglish all work.',
             style: VText.body.copyWith(color: VColors.n7),
             textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: VSpace.md),
+          TextButton(
+            onPressed: () => AppScope.read(context).loadSampleData(),
+            child: const Text('Or explore with a sample conversation'),
           ),
         ],
       ),

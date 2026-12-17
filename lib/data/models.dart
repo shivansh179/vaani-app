@@ -128,3 +128,15 @@ class Conversation {
 
   bool get isReady => stage == ProcessingStage.ready;
 }
+
+/// The signed-in user.
+class Account {
+  final String phone; // 10-digit Indian mobile, without +91
+  String name;
+  Mode defaultMode;
+  DateTime? consentAt;
+
+  Account({required this.phone, required this.name, this.defaultMode = Mode.general, this.consentAt});
+
+  String get displayPhone => '+91 ${phone.substring(0, 5)} ${phone.substring(5)}';
+}

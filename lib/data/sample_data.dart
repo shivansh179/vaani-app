@@ -13,6 +13,9 @@ class SampleData {
 
   SampleData._(this.people, this.conversations, this.tasks);
 
+  static const conversationIds = {'c_client', 'c_standup', 'c_supplier'};
+  static const personIds = {'rahul', 'priya', 'neha', 'vikram'};
+
   factory SampleData.build(DateTime now) {
     final me = Person(id: 'me', name: 'Arjun Shah', isMe: true);
     final rahul = Person(id: 'rahul', name: 'Rahul Mehta', org: 'Acme Traders', colorIndex: 0);

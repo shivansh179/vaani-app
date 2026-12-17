@@ -4,10 +4,16 @@ import 'app/copy.dart';
 import 'app/theme.dart';
 import 'data/app_state.dart';
 import 'data/models.dart';
+import 'data/store.dart';
+import 'screens/onboarding_screen.dart';
 import 'screens/conversation_screen.dart';
 import 'screens/shell.dart';
 
-void main() => runApp(VaaniApp(state: AppState()));
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final state = await AppState.load(await Store.open());
+  runApp(VaaniApp(state: state));
+}
 
 class VaaniApp extends StatefulWidget {
   final AppState state;
@@ -55,7 +61,11 @@ class _VaaniAppState extends State<VaaniApp> {
         navigatorKey: _navKey,
         scaffoldMessengerKey: _messengerKey,
         theme: buildTheme(useGoogleFonts: widget.useGoogleFonts),
-        home: const Shell(),
+        // Signed out → onboarding; signed in → app. Rebuilds when the account changes.
+        home: ListenableBuilder(
+          listenable: widget.state,
+          builder: (_, _) => widget.state.signedIn ? const Shell() : const OnboardingScreen(),
+        ),
       ),
     );
   }

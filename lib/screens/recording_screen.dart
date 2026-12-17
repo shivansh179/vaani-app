@@ -12,6 +12,7 @@ import '../app/format.dart';
 import '../app/theme.dart';
 import '../data/app_state.dart';
 import '../data/models.dart';
+import '../services/background_recording.dart';
 import '../widgets/common.dart';
 import 'processing_screen.dart';
 
@@ -47,7 +48,13 @@ class _RecordingScreenState extends State<RecordingScreen> {
   @override
   void initState() {
     super.initState();
+    _mode = AppScope.read(context).account?.defaultMode ?? Mode.general;
     _begin();
+  }
+
+  /// Keeps the Android "Recording" notification in sync (lets recording continue in the background).
+  void _syncBackground() {
+    BackgroundRecording.update(title: '${_mode.label} conversation', elapsed: _elapsed, paused: _phase != _Phase.recording);
   }
 
   Future<void> _begin() async {
@@ -65,11 +72,13 @@ class _RecordingScreenState extends State<RecordingScreen> {
       setState(() => _phase = _Phase.denied);
       return;
     }
+    await BackgroundRecording.requestNotificationPermission();
     _watch.start();
     _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (mounted) setState(() {});
     });
     setState(() => _phase = _Phase.recording);
+    _syncBackground();
   }
 
   Future<void> _startSegment() async {
@@ -100,6 +109,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
       _watch.start();
       setState(() => _phase = _Phase.recording);
     }
+    _syncBackground();
   }
 
   void _mark() {
@@ -145,7 +155,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
     // The recorder can't switch input mid-file, so continue in a new segment.
     final wasPaused = _phase == _Phase.paused;
     if (!wasPaused) await _rec.pause();
-    await _rec.stop();
+    await _rec.stop(); // the foreground service keeps running while we switch input
     _device = picked;
     _deviceLabel = _MicSheet.friendlyLabel(picked);
     await _startSegment();
@@ -179,7 +189,10 @@ class _RecordingScreenState extends State<RecordingScreen> {
         ),
       ),
     );
-    if (m != null) setState(() => _mode = m);
+    if (m != null) {
+      setState(() => _mode = m);
+      _syncBackground();
+    }
   }
 
   Future<void> _stop() async {
@@ -187,6 +200,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
       await _rec.pause();
       _watch.stop();
       setState(() => _phase = _Phase.paused);
+      _syncBackground();
     }
     if (!mounted) return;
     setState(() => _stopping = true);
@@ -213,6 +227,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
   Future<void> _save(_SaveResult r) async {
     setState(() => _phase = _Phase.finishing);
     await _rec.stop();
+    await BackgroundRecording.stop();
     _saved = true;
     if (!mounted) return;
     final state = AppScope.read(context);
@@ -252,6 +267,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
     }
     setState(() => _phase = _Phase.finishing);
     await _rec.stop();
+    await BackgroundRecording.stop();
     await _deleteSegments();
     _saved = true;
     if (!mounted) return;
@@ -274,6 +290,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
     _ampSub?.cancel();
     if (!_saved) {
       _rec.stop().whenComplete(_deleteSegments);
+      BackgroundRecording.stop();
     }
     _rec.dispose();
     super.dispose();
