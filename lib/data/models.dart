@@ -112,6 +112,9 @@ class Conversation {
   bool titleAuto;
   String mic;
 
+  /// Language picked on the recording screen: '' (auto), 'en' or 'hi'.
+  String spokenLanguage;
+
   /// Names the user said were present (sent to the AI to help name speakers).
   List<String> peopleNames;
 
@@ -134,6 +137,7 @@ class Conversation {
     this.uploaded = true,
     this.titleAuto = false,
     this.mic = '',
+    this.spokenLanguage = '',
     List<String>? peopleNames,
   }) : peopleNames = peopleNames ?? [],
        peopleIds = peopleIds ?? [],

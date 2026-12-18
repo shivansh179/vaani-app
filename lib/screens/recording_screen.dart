@@ -163,6 +163,44 @@ class _RecordingScreenState extends State<RecordingScreen> {
     if (mounted) setState(() {});
   }
 
+  /// '' = detect automatically, 'en' = English, 'hi' = Hindi / Hinglish.
+  String _language = '';
+
+  static String _languageLabel(String code) => switch (code) {
+    'en' => 'English',
+    'hi' => 'Hindi',
+    _ => 'Auto',
+  };
+
+  Future<void> _pickLanguage() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(VSpace.xl, 0, VSpace.xl, VSpace.sm),
+              child: Align(alignment: Alignment.centerLeft, child: Text('Spoken language', style: VText.title)),
+            ),
+            for (final (code, label, hint) in const [
+              ('', 'Auto-detect', 'Best when you are not sure'),
+              ('hi', 'Hindi / Hinglish', 'Written in Hindi script'),
+              ('en', 'English', 'Written in English'),
+            ])
+              ListTile(
+                title: Text(label, style: VText.body),
+                subtitle: Text(hint, style: VText.caption),
+                trailing: code == _language ? const Icon(Icons.check, color: VColors.primary) : null,
+                onTap: () => Navigator.pop(ctx, code),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null && mounted) setState(() => _language = picked);
+  }
+
   Future<void> _pickMode() async {
     final m = await showModalBottomSheet<Mode>(
       context: context,
@@ -241,6 +279,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
       moments: _moments,
       audioPaths: List.of(_segments),
       micLabel: _deviceLabel,
+      spokenLanguage: _language,
     );
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
     Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => ProcessingScreen(conversationId: c.id)));
@@ -323,7 +362,7 @@ class _RecordingScreenState extends State<RecordingScreen> {
                   alignment: WrapAlignment.center,
                   children: [
                     _ChipButton(icon: _mode.icon, label: _mode.label, onTap: _pickMode),
-                    const _ChipButton(icon: Icons.translate, label: 'Auto'),
+                    _ChipButton(icon: Icons.translate, label: _languageLabel(_language), onTap: _pickLanguage),
                     _ChipButton(icon: Icons.mic_none, label: _deviceLabel, onTap: _phase == _Phase.starting ? null : _pickMic),
                   ],
                 ),

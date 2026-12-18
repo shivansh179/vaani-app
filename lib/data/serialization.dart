@@ -70,6 +70,7 @@ Map<String, dynamic> conversationToJson(Conversation c) => {
   'uploaded': c.uploaded,
   'titleAuto': c.titleAuto,
   'mic': c.mic,
+  'spokenLanguage': c.spokenLanguage,
   'peopleNames': c.peopleNames,
 };
 
@@ -105,6 +106,7 @@ Conversation conversationFromJson(Map<String, dynamic> j) {
     uploaded: j['uploaded'] as bool? ?? true,
     titleAuto: j['titleAuto'] as bool? ?? false,
     mic: j['mic'] as String? ?? '',
+    spokenLanguage: j['spokenLanguage'] as String? ?? '',
     peopleNames: _strings(j['peopleNames']),
   );
 }

@@ -412,6 +412,7 @@ class AppState extends ChangeNotifier {
     required List<Moment> moments,
     required List<String> audioPaths,
     required String micLabel,
+    String spokenLanguage = '',
   }) {
     final c = Conversation(
       id: _newId('c'),
@@ -428,6 +429,7 @@ class AppState extends ChangeNotifier {
       uploaded: false,
       titleAuto: titleAuto,
       mic: micLabel,
+      spokenLanguage: spokenLanguage,
     );
     _conversations.add(c);
     notifyListeners();
@@ -450,6 +452,7 @@ class AppState extends ChangeNotifier {
         'started_at': c.startedAt.millisecondsSinceEpoch / 1000,
         'length_sec': c.length.inSeconds,
         'mic': c.mic,
+        'spoken_language': c.spokenLanguage,
         'people': c.peopleNames,
         'moments': [
           for (final m in c.moments) {'at': m.at.inMilliseconds / 1000, 'label': m.label},
