@@ -21,7 +21,8 @@ class Copy {
 
   /// Keep in sync with the server (backend/app/pipeline.py deletes audio after transcription).
   static const processingPromise =
-      'Audio is sent securely to Vaani\'s server to make the transcript, then deleted there. '
+      'Audio is sent to Vaani\'s server and our speech-to-text partner, Sarvam AI, to make the transcript. '
+      'We delete it from our server after that. '
       'Your notes are saved in your account.';
 
   static const privacyPoints = <(IconData, String, String)>[
